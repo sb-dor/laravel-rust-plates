@@ -1,86 +1,44 @@
 # laravel-rust-plates
 
-Скрывает автомобильные номера на фото. Загружаете снимок машины, встроенная модель YOLO находит номера, и каждый закрывает табличка `laravel-rust` под тем же углом, что и сам номер.
+Finds license plates in car photos and covers them with a badge at the same angle. Built with [Laravel for Rust](https://laravel.com/rust), with the YOLO model running right inside the app.
 
-Приложение целиком написано на [Laravel for Rust](https://laravel.com/rust): модель работает внутри него, без PHP, Python и отдельных сервисов.
+<p align="center">
+  <img src="docs/kia.jpg" width="32%" alt="Kia seen from the rear right, plate covered">
+  <img src="docs/passat.jpg" width="32%" alt="Volkswagen with a steeply angled plate, covered">
+  <img src="docs/skoda.jpg" width="32%" alt="Škoda seen from the rear left, plate covered">
+</p>
 
-![Страница загрузки с обработанным фото: номера закрыты табличками](docs/screenshot.png)
+## Getting started
 
-- **Страница** `/plates`: выбрать или перетащить фото, сравнить с оригиналом, скачать результат.
-- **API** `POST /api/mask-plate`: фото на входе, готовый JPEG на выходе.
-- **Перспектива**: табличка повторяет наклон номера, а если угол определить нельзя, закрывает его ровным прямоугольником.
-- **Фото с телефона**: поворот из EXIF учитывается.
-
-## Быстрый старт
-
-Нужны [Rust](https://rustup.rs) 1.99+ и [Node.js](https://nodejs.org) 22.18+ или 24.11+. База данных SQLite создаётся сама.
+You need [Rust](https://rustup.rs) 1.99+ and [Node.js](https://nodejs.org) 22.18+ or 24.11+.
 
 ```shell
 cp .env.example .env
-npm install
-npm run build
+npm install && npm run build
 cargo run --release -- key:generate
 cargo run --release -- migrate
 cargo run --release
 ```
 
-Откройте http://127.0.0.1:8000/plates. Первая сборка может занять около 10 минут, следующие намного быстрее.
+Open http://127.0.0.1:8000/plates and choose a photo ([screenshot](docs/screenshot.png)).
 
 ## API
 
 ```shell
-curl -F photo=@tests/fixtures/car.png http://127.0.0.1:8000/api/mask-plate -o masked.jpg
+curl -F photo=@car.jpg http://127.0.0.1:8000/api/mask-plate -o masked.jpg
 ```
 
-Запрос отправляется как `multipart/form-data` с полем `photo`: JPG, PNG или WebP, до 15 МБ.
-
-| Ответ | Что значит |
-| --- | --- |
-| `200` | Готовое фото в JPEG. В заголовке `X-Plates-Found` число закрытых номеров |
-| `413` | Запрос слишком большой |
-| `422` | Файла нет, это не фото или его не удалось прочитать |
-| `429` | Больше 60 запросов в минуту с одного клиента |
+Accepts JPG, PNG, or WebP up to 15 MB and returns a JPEG. The `X-Plates-Found` header holds the number of plates covered.
 
 > [!IMPORTANT]
-> При `X-Plates-Found: 0` фото возвращается **без маскировки**. Не публикуйте такие снимки автоматически.
+> If it is `0`, the photo came back **unmasked**.
 
-## Как это работает
+## Configuration
 
-1. YOLO находит прямоугольник вокруг каждого номера ([`plates.rs`](src/services/plates.rs)).
-2. По краям рамки и линиям символов вычисляется наклон номера, а по нему четыре угла ([`perspective.rs`](src/services/perspective.rs)).
-3. Картинка накладывается на эти углы в перспективе.
+- Badge image: `resources/images/plate-badge.png`
+- Detection sensitivity: `PLATE_CONFIDENCE` in `.env`
+- Plate detection and perspective: `src/services/`
 
-Модель запускает [tract](https://github.com/sonos/tract), движок нейросетей на чистом Rust. Видеокарта не нужна.
+## License
 
-## Настройка
-
-| Что изменить | Где |
-| --- | --- |
-| Картинку вместо номера | `resources/images/plate-badge.png` |
-| Чувствительность поиска | `PLATE_CONFIDENCE` в `.env`. Меньше значение: меньше пропусков, больше ложных срабатываний |
-| Запас вокруг номера | `MARGIN_X` и `MARGIN_Y` в `src/services/perspective.rs` |
-| Лимит запросов | `src/routes/api.rs` |
-| Страницу загрузки | `resources/js/pages/Plates/Create.tsx` |
-
-После изменения картинки или `.env` перезапустите приложение.
-
-## Разработка
-
-```shell
-npm run dev                  # сервер, очередь и Vite с автообновлением
-cargo test                   # тесты
-cargo clippy --all-targets   # проверка Rust
-npm run check                # проверка TypeScript
-```
-
-## Ограничения
-
-- Модель находит не каждый номер. Проверьте её на своих фото, прежде чем полагаться на результат.
-- В API нет авторизации, только лимит запросов. Добавьте её перед публикацией в интернете.
-- Laravel for Rust пока в бете, и до версии 1.0 его API может меняться.
-
-## Лицензия
-
-Код распространяется по [лицензии MIT](LICENSE.md) и основан на шаблоне [laravel/rust](https://github.com/laravel/rust).
-
-Модель `yolo-v9-s-608-license-plate-end2end` и тестовое фото взяты из проектов [open-image-models](https://github.com/ankandrew/open-image-models) и [fast-alpr](https://github.com/ankandrew/fast-alpr). Их репозитории под MIT, но для самих весов модели лицензия отдельно не указана. Уточните её перед коммерческим использованием.
+The code is under the [MIT license](LICENSE.md). The model and some of the photos come from [open-image-models](https://github.com/ankandrew/open-image-models) and [fast-alpr](https://github.com/ankandrew/fast-alpr). The model weights have no separate license stated, so check with the author before commercial use.
