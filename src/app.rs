@@ -4,7 +4,7 @@ use laravel::{Application, inertia, model};
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
-use crate::services::plates::PlateMasker;
+use crate::services::plates::{self, PlateMasker};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -29,7 +29,12 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .booted(async |app| {
-            app.resolve::<PlateMasker>().await?;
+            // Commands boot the application too, so `model:download` has to work before the model exists.
+            if plates::model_path().exists() {
+                app.resolve::<PlateMasker>().await?;
+            } else {
+                tracing::warn!("The model is missing. Run `cargo run --release -- model:download` to get it.");
+            }
 
             Ok(())
         })

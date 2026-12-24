@@ -1,5 +1,5 @@
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
@@ -34,25 +34,39 @@ pub struct MaskedPhoto {
     pub plates: usize,
 }
 
+/// Where `model:download` puts the model.
+pub fn model_path() -> PathBuf {
+    laravel::config().app.resource_path("models/license-plate.onnx")
+}
+
 #[singleton]
 async fn plate_masker(config: Section<PlateConfig>) -> laravel::Result<PlateMasker> {
-    let confidence = config.confidence;
-    let resources = laravel::config().app.resource_path("");
+    let model = model_path();
 
-    let masker = laravel::task::spawn_blocking(move || PlateMasker::load(resources.as_ref(), confidence)).await??;
+    if !model.exists() {
+        laravel::abort!(
+            503,
+            "The model is missing. Run `cargo run --release -- model:download` first."
+        );
+    }
+
+    let confidence = config.confidence;
+    let badge: PathBuf = laravel::config().app.resource_path("images/plate-badge.png");
+
+    let masker = laravel::task::spawn_blocking(move || PlateMasker::load(&model, &badge, confidence)).await??;
 
     Ok(masker)
 }
 
 impl PlateMasker {
-    fn load(resources: &Path, confidence: f32) -> TractResult<Self> {
+    fn load(model: &Path, badge: &Path, confidence: f32) -> TractResult<Self> {
         let size = INPUT_SIZE as usize;
         let model = tract_onnx::onnx()
-            .model_for_path(resources.join("models/license-plate.onnx"))?
+            .model_for_path(model)?
             .with_input_fact(0, f32::fact([1, 3, size, size]).into())?
             .into_optimized()?
             .into_runnable()?;
-        let badge = image::open(resources.join("images/plate-badge.png"))?.to_rgb8();
+        let badge = image::open(badge)?.to_rgb8();
 
         Ok(Self {
             model,

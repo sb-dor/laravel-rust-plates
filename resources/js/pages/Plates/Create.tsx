@@ -22,6 +22,8 @@ function failureMessage(status: number, maxMegabytes: number): string {
             return `Не получилось прочитать файл. Подойдёт фото JPG, PNG или WebP до ${maxMegabytes} МБ.`;
         case 429:
             return 'Слишком много запросов. Подождите минуту и попробуйте снова.';
+        case 503:
+            return 'Модель ещё не скачана. Выполните команду model:download и попробуйте снова.';
         default:
             return 'На сервере произошла ошибка. Попробуйте ещё раз.';
     }

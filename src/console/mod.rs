@@ -1,3 +1,4 @@
+mod download_model;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};
